@@ -1,13 +1,13 @@
 # dsh-token-panel 待办清单
 
-> 基线：2026-10-30 · package.json 0.3.2（功能新增已按 Sir 要求全部撤销，当前仅含 bug 修复）
-> 测试状态：静态 548/548 · 完整验收（含浏览器 e2e）610/610 全绿
-> 注意：本目录不是 git 仓库，本轮全部修改**未提交**；TODO.md 不在 package.json 的 files 白名单内，不会随 npm 包发布。
+> 基线：2026-11-04 · package.json 0.2.9（功能新增已按 Sir 要求全部撤销，当前仅含 bug 修复与图表/可访问性打磨）
+> 测试状态：静态 551/551 · 完整验收（含浏览器 e2e）613/613 全绿
+> 注意：本目录是 git 仓库（HEAD=689bf0b，工作区修改未提交）；TODO.md 不在 package.json 的 files 白名单内，不会随 npm 包发布。
 
 ## 高优先级（下版本必做）
 
-- [ ] **版本发布**：package.json 0.2.7 → 0.3.0（新增导出 JSON / 粒度切换 / 焦点陷阱等），node build/assemble.cjs 重建后打包 tgz；本轮修改先经 Sir 确认再处理版本动作
-- [ ] **README.en.md 修复**：「Token cost」行重复出现两次（约 53/54 行），删除一行
+- [x] **版本发布**：0.2.8 → **0.2.9**（patch；本轮仅 bug 修复 + 图表/可访问性打磨，无新增功能，原「0.3.0」理由所列导出 JSON / 粒度切换 / 焦点陷阱均已撤销，不成立）→ 已 node build/assemble.cjs 重建（逐字节不变）并 npm pack 重打 tgz（2026-11-04）
+- [x] **README.en.md 核对**：「Token cost」出现两次系误报——:53 为功能表、:146 为数据口径表，两处语义不同且均必要，无重复，不删（2026-11-04 核实）
 - [ ] **键盘可达性收尾**：日期区间 tab / 柱高指标切换器 / 自动刷新档位三处 role=tab 的 span 仍是纯 span——补 tabIndex + Enter/Space（图例项已做，这三处未做）
 
 ## 功能迭代（竞品调研结论，按 价值÷成本 排序）
@@ -28,8 +28,8 @@
 - [ ] Heatmap 的 mouseover/mouseout 委托 effect 无依赖数组：每次渲染重绑（行为正确，纯开销）
 - [ ] HeatTrend 的 hover state 只写不读：多余重渲染
 - [ ] Heatmap 的 window prop 从未使用（53 周热力图与时间范围无关），可删
-- [ ] index.mjs：computeStreaks 与内联「当前连续」两套实现并存（client 只消费 summary.currentStreak）
-- [ ] index.mjs 头注释仍写「插件自带 supplements.json」，实际为内联 PRICE_SUPPLEMENT（models 为空，仅一条别名）
+- [x] index.mjs：computeStreaks 与内联「当前连续」两套实现并存（client 只消费 summary.currentStreak）→ 已删除内联实现，统一走 computeStreaks（2026-11-03 第 1 轮修复）
+- [x] index.mjs 头注释仍写「插件自带 supplements.json」，实际为内联 PRICE_SUPPLEMENT（models 为空，仅一条别名）→ 已改为「内联 PRICE_SUPPLEMENT」（2026-11-03 第 1 轮修复）
 - [ ] 余额条 moBody MutationObserver 兜底监听在 standardControls 永不出现时不断开（小资源泄漏）
 - [ ] 弹窗焦点陷阱的 e2e 键盘实测（chrome-devtools-mcp 按键派发受限，当前以静态断言覆盖）
 
@@ -54,5 +54,5 @@
 
 ```
 撤销说明：以上功能代码、样式、服务端字段与对应测试断言均已移除；
-如后续要恢复，可从 0.3.0 / 0.3.1 的 tarball 或本次会话记录中取回实现思路。
+如后续要恢复，可从历史 tarball（含 0.3.x）或本次会话记录中取回实现思路。
 ```

@@ -121,7 +121,7 @@ ok("按天输出会话明细", h.includes("const sessions = [...(d.bySession || 
 ok("按天输出供应商明细", h.includes("const providers = [...(d.byProvider || new Map()).entries()]"));
 ok("按天输出消息数", h.includes("messages: d.messages"));
 ok("会话名取自 session/title 事件", h.includes('case "session/title":') && h.includes("sessionTitle = ev.data.title.trim()"));
-ok("缓存带 schemaVersion", h.includes("const CACHE_SCHEMA_VERSION = 12") && h.includes("schemaVersion: CACHE_SCHEMA_VERSION"));
+ok("缓存带 schemaVersion", h.includes("const CACHE_SCHEMA_VERSION = 13") && h.includes("schemaVersion: CACHE_SCHEMA_VERSION"));
 section("宿主侧：token 费用计价（CNY）");
 // 价格源：宿主维护的 prices-auto.json（300+ 型号，USD/CNY 混排）+ 插件补充价目。
 // 铁律：表里没有的型号绝不猜价，一律进 unpriced 清单，不进总额。
@@ -134,8 +134,8 @@ ok("缺 cacheWrite 单价回退 input 价", h.includes('cacheWrite: typeof v.cac
 // 无价返回 null 而非 0：0 会被读成「免费」，null 才能表达「不知道」
 ok("无价返回 null 不返回 0", h.includes("function costOf(metrics, price) {") && h.includes("if (!price) return null;"));
 ok("价格表加载失败时退回补充价目", h.includes("priceTable = buildPriceTable(null, PRICE_SUPPLEMENT);"));
-ok("扫描前确保价格表就绪", h.includes("if (!priceTable) await loadPriceTable();"));
-ok("缓存 schema 升至 12（含费用与会话洞察）", h.includes("const CACHE_SCHEMA_VERSION = 12;"));
+ok("扫描前确保价格表就绪且按 TTL 重读", h.includes('if (!priceTable || Date.now() - priceLoadedAt >= PRICE_TTL) await loadPriceTable();'));
+ok("缓存 schema 升至 13（dayHours 补齐 turns/messages）", h.includes("const CACHE_SCHEMA_VERSION = 13;"));
 ok("响应带 pricing 元数据", h.includes("pricing: {") && h.includes('currency: "CNY"'));
 ok("响应带无价型号清单", h.includes("unpriced: [...unpriced],"));
 // 别名归一：宿主表用 deepseek-flash 键收录显示名为 "DeepSeek V4.1 Flash" 的型号
@@ -317,7 +317,7 @@ ok("右轴留出足够边距", c.includes("const HAS_RATE_AXIS = !isLine && metr
 ok("右轴刻度贴内侧绘制", c.includes("x: W - PAD_R + 6, y: yOf(r) + 3"));
 ok("Donut 按选中日期过滤", c.includes('window: effectivePick ? { id: "day", dateKeys: [effectivePick] } : wnd'));
 // 宿主：schema 11 + 会话×天洞察
-ok("宿主 schema 升至 12", h.includes("const CACHE_SCHEMA_VERSION = 12;"));
+ok("宿主 schema 升至 13", h.includes("const CACHE_SCHEMA_VERSION = 13;"));
 ok("宿主 session-day insights 初始化", h.includes("insights: null };"));
 ok("宿主 buildCache 下发 session insights", h.includes("insights: ss.insights ? {"));
 ok("宿主 ensureSessDayInsights helper", h.includes("ensureSessDayInsights"));
@@ -660,7 +660,7 @@ ok("缓存命中第二行为 TOKENS", c.includes('label: "缓存命中", value: 
 ok("宿主按天下发洞察计数", h.includes("day.insights") && h.includes("bumpDay"));
 ok("洞察随窗口合并", c.includes("function insightsIn(days, wnd, all)") && c.includes("const winInsights = insightsIn(days, wnd, data.insights)"));
 ok("洞察挂载用 winInsights", c.includes("element(Insights, { insights: winInsights") && c.includes("element(TopBoards, { insights: winInsights })"));
-ok("宿主 schema 升至 12（含费用与会话洞察）", h.includes("const CACHE_SCHEMA_VERSION = 12"));
+ok("宿主 schema 升至 13（dayHours 补齐 turns/messages）", h.includes("const CACHE_SCHEMA_VERSION = 13"));
 // 回归：MCP 工具（mcp__<server>__<tool>）曾因「非核心工具即插件」的判据
 // 同时进插件榜与 MCP 榜，插件榜因此出现 mcp__siyuan__http_request 之类怪名。
 ok("MCP 工具不计入插件榜", h.includes("const asPlugin = !CORE_TOOLS.has(tn) && !srv;") && !h.includes("const isPlugin = !CORE_TOOLS.has(tn);"));
@@ -844,7 +844,7 @@ ok("小时桶入账 usage", h.includes("const hb = ensureSessHour(hh);") && h.in
 ok("小时桶累计轮次", h.includes("ensureSessHour(sh).turns += 1"));
 ok("小时桶累计消息", (h.match(/ensureSessHour\(sh\)\.messages \+= 1;/g) || []).length === 2);
 ok("会话行下发 hours", h.includes("hours: [...sessHours.entries()]"));
-ok("缓存 schema 升至 12", h.includes("const CACHE_SCHEMA_VERSION = 12"));
+ok("缓存 schema 升至 13", h.includes("const CACHE_SCHEMA_VERSION = 13"));
 
 section("宿主侧：会话级洞察");
 ok("会话累计工具计数", h.includes("const sessToolCounts = new Map()"));
@@ -855,8 +855,12 @@ ok("会话行下发 insights", h.includes("insights: {") && h.includes("topPlugi
 section("宿主侧：会话 × 天 × 小时桶");
 ok("天小时桶已声明", h.includes("hours: new Map()") && h.includes("const ensureSessDayHour"));
 ok("天小时桶入账 usage", h.includes("const sh = ensureSessDayHour(ss, hour);") && h.includes("addMetrics(sh.metrics, usage)"));
+// ACC-1 回归：三处分支都要给会话×天×小时桶累计 turns/messages（此前漏写恒 0）
+ok("step/end 给天小时桶累计 turns", h.includes("ensureSessDayHour(ensureSessDay(ensureDay(key), sid), sh).turns += 1"));
+ok("user/message 给天小时桶累计 messages", h.includes("ensureSessDayHour(ensureSessDay(day, sid), sh).messages += 1"));
+ok("assistant/message 给天小时桶累计 messages", h.includes("ensureSessDayHour(ensureSessDay(ensureDay(activeKey), sid), sh).messages += 1"));
 ok("会话行下发 dayHours", h.includes("dayHours: [...days.entries()]"));
-ok("缓存 schema 升至 12（历史段）", h.includes("const CACHE_SCHEMA_VERSION = 12"));
+ok("缓存 schema 升至 13（历史段）", h.includes("const CACHE_SCHEMA_VERSION = 13"));
 
 section("客户端：日期趋势联动与页脚吸附");
 ok("新增日期用量趋势", c.includes('title: "日期用量趋势"'));

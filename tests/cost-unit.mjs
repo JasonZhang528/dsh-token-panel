@@ -31,7 +31,8 @@ const probe = join(ROOT, "__cost-probe.mjs");
 await writeFile(probe, src + [
   "",
   "export function __setPriceTable(t) { priceTable = t; }",
-  "export { buildCache, readPriceTable, buildPriceTable, costOf, normalizeModelKey, PRICE_SUPPLEMENT, PRICE_PER_MILLION, USD_TO_CNY };",
+  "export { scanSessions };",
+  "export { buildCache, readPriceTable, buildPriceTable, costOf, normalizeModelKey, PRICE_SUPPLEMENT, PRICE_PER_MILLION, USD_TO_CNY, PRICE_TTL };",
   "",
 ].join("\n"), "utf8");
 
@@ -122,6 +123,60 @@ try {
   ok("只累计有价部分 = 0.15", near(b2.summary.totalCost, 0.15), String(b2.summary.totalCost));
   ok("无价型号进清单", b2.pricing.unpriced.includes("unknown-xyz"));
   ok("已归一的型号不进清单", !b2.pricing.unpriced.includes("deepseek-v4.1-flash"));
+
+  console.log("\n== 边界：字段残缺的宿主记录视为无价（不按 0 计价）");
+  // 残缺 = input / output / cacheRead 任一缺失：整型号不进价格表，
+  // 计价走「无价」分支（costOf → null、进 unpriced），绝不按 0 元静默低估
+  const partial = M.readPriceTable(JSON.stringify({
+    "broken-model": { input: 0.15, output: 0.6 },
+    "ok-model": { input: 0.15, output: 0.6, cacheRead: 0.003 },
+  }));
+  ok("残缺记录（缺 output/cacheRead）不进价格表", !!partial && !partial.has("broken-model"));
+  ok("完整记录照常入表", !!partial && partial.has("ok-model"));
+  const b3 = M.buildCache(mkScan([["broken-model", { ...mDeep }]]));
+  ok("残缺型号 totalCost = null（不是按 0 计）", b3.summary.totalCost === null, String(b3.summary.totalCost));
+  ok("残缺型号进 unpriced 清单", b3.pricing.unpriced.includes("broken-model"));
+
+  console.log("\n== 价格表 TTL");
+  ok("PRICE_TTL 已定义且为 10 分钟", M.PRICE_TTL === 10 * 60 * 1000, String(M.PRICE_TTL));
+
+  console.log("\n== dayHours（会话×天×小时桶）turns/messages 非零（ACC-1 回归）");
+  // 最小构造事件：同一天同一小时的 1 user + 1 assistant（带 usage）+ 2 个新 turn 的 step/end。
+  // schema 11 漏写 dayHours 二字段累计时，turns/messages 恒 0；修复后必须与事件一致。
+  const HOUR_MS = 8 * 3600 * 1000; // 取 epoch 当日，规避跨日边界
+  const DAY = new Date(HOUR_MS);
+  const H = DAY.getHours(); // 本地钟点（时区无关，桶键与 hourOf 一致）
+  const dayKeyStr = DAY.getFullYear() + "-" + String(DAY.getMonth() + 1).padStart(2, "0") + "-" + String(DAY.getDate()).padStart(2, "0");
+  const ev = (time, type, data) => ({ time, type, data });
+  const fakePersistence = {
+    list: async () => [{ id: "sess-acc1", title: "ACC-1 复测会话" }],
+    readFrom: async (id) => ({ events: [
+      ev(HOUR_MS, "session/title", { title: "ACC-1 复测会话" }),
+      ev(HOUR_MS, "request/context", { model: "acc1-model", provider: "acc1-prov" }),
+      // turn 1
+      ev(HOUR_MS + 1_000, "user/message", { text: "q1" }),
+      ev(HOUR_MS + 2_000, "assistant/message", { turn: 1, step: 0, model: "acc1-model", usage: { inputTokens: 1000, outputTokens: 2000, cacheReadTokens: 3000, cacheWriteTokens: 0 } }),
+      ev(HOUR_MS + 3_000, "step/end", { turn: 1, step: 0 }),
+      // turn 2
+      ev(HOUR_MS + 4_000, "user/message", { text: "q2" }),
+      ev(HOUR_MS + 5_000, "assistant/message", { turn: 2, step: 0, model: "acc1-model", usage: { inputTokens: 500, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 } }),
+      ev(HOUR_MS + 6_000, "step/end", { turn: 2, step: 0 }),
+    ] }),
+  };
+  const scan = await M.scanSessions(fakePersistence, { timeoutMs: 5000 });
+  const sessRow = scan.sessionList.find((s) => s.id === "sess-acc1");
+  ok("构造会话进入 sessionList", !!sessRow);
+  const dh = (sessRow && sessRow.dayHours || []).find((d) => d.date === dayKeyStr);
+  ok("dayHours 含该天", !!dh);
+  const h08 = dh && (dh.hours || []).find((x) => x.hour === H);
+  ok("dayHours 该天 " + H + " 点桶存在", !!h08);
+  ok("dayHours " + H + " 点桶 turns = 2", !!h08 && h08.turns === 2, String(h08 && h08.turns));
+  ok("dayHours " + H + " 点桶 messages = 4（2 user + 2 assistant）", !!h08 && h08.messages === 4, String(h08 && h08.messages));
+  ok("dayHours " + H + " 点桶 token 四件套正确", !!h08 && h08.total === 7000 && h08.input === 1500 && h08.output === 2500 && h08.cacheRead === 3000,
+    JSON.stringify(h08));
+  const sessHourBucket = sessRow && (sessRow.hours || []).find((x) => x.hour === H);
+  ok("会话级小时桶同步非零（双桶口径一致）", !!sessHourBucket && sessHourBucket.turns === 2 && sessHourBucket.messages === 4,
+    JSON.stringify(sessHourBucket));
 } finally {
   await rm(probe, { force: true });
 }

@@ -708,13 +708,18 @@ window.__ModuleLoader__.load({
 			const cx = (col) => colX[col] || 0;
 			const cy = (row) => PAD_T + row * (CELL + GAP);
 
-			// 月份标尺（出现新的月份时标注）
+			// 月份标尺（出现新的月份时标注）。53 周必然跨年，1 月档带两位年份
+			// （如「26.1月」），否则年末读到 12 月 → 1 月时不知道是哪一年。
 			const monthMarks = [];
 			let lastMonth = -1;
 			for (let c0 = 0; c0 < cols; c0++) {
 				const cell = model.cells.find((x) => x.col === c0);
 				if (!cell) continue;
-				if (cell.month !== lastMonth) { monthMarks.push({ col: c0, month: cell.month }); lastMonth = cell.month; }
+				if (cell.month !== lastMonth) {
+					const yy = String(new Date(cell.key).getFullYear() % 100).padStart(2, "0");
+					monthMarks.push({ col: c0, label: (cell.month === 1 ? yy + "." : "") + cell.month + "月" });
+					lastMonth = cell.month;
+				}
 			}
 
 			const wdKey = "ust-gh-axis"
@@ -780,7 +785,7 @@ window.__ModuleLoader__.load({
 							element("svg", { ref: gridRef, width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "活跃热力图（每日）", style: { margin: "0 auto" } },
 								wdAxis,
 								monthMarks.map((m0) => element("g", { key: "m" + m0.col },
-									element("text", { className: wdKey, x: cx(m0.col), y: PAD_T - 8, textAnchor: "start" }, m0.month + "月"),
+									element("text", { className: wdKey, x: cx(m0.col), y: PAD_T - 8, textAnchor: "start" }, m0.label),
 								)),
 								// 一格两层：下层着色、上层透明命中。命中与着色解耦，
 								// 事件由 svg 容器原生委托，格子只带 data-key。
@@ -872,7 +877,10 @@ window.__ModuleLoader__.load({
 				element("svg", { width: "100%", height: H, viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": view === "cum" ? "活跃热力图（累计）" : "活跃热力图（每周）", preserveAspectRatio: "none" },
 					// 基线
 					element("line", { className: "ust-gh-base", x1: PAD_L, y1: PAD_T + plotH, x2: W - PAD_R, y2: PAD_T + plotH }),
-					// Y 轴极值
+					// Y 轴极值。每周 / 累计图补一条中值水平网格线与左侧刻度，
+					// 折线中段（或每周柱半高）读数不必对着顶值心算。
+					element("line", { className: "ust-gh-base", x1: PAD_L, y1: PAD_T + plotH / 2, x2: W - PAD_R, y2: PAD_T + plotH / 2 }),
+					element("text", { className: "ust-gh-axis", x: PAD_L - 6, y: PAD_T + plotH / 2 + 3, textAnchor: "end" }, metric === "time" ? fmtDurationShort(maxV / 2) : fmtLarge(maxV / 2)),
 					element("text", { className: "ust-gh-axis", x: PAD_L - 6, y: PAD_T + 4, textAnchor: "end" }, metric === "time" ? fmtDurationShort(maxV) : fmtLarge(maxV)),
 					element("text", { className: "ust-gh-axis", x: PAD_L - 6, y: PAD_T + plotH + 3, textAnchor: "end" }, "0"),
 					view === "cum"
@@ -901,9 +909,10 @@ window.__ModuleLoader__.load({
 								textAnchor: "middle",
 							}, metric === "time" ? fmtDurationShort(x.sum) : fmtLarge(x.sum))
 							: null)),
-					// X 轴：按月标注，避免 53 个刻度糊成一片
+					// X 轴：按月标注，避免 53 个刻度糊成一片；1 月档带两位年份（跨年可辨）
 					series.map((x, i) => (x.first.dom <= 7
-						? element("text", { key: "x" + i, className: "ust-gh-axis", x: PAD_L + step * (i + 0.5), y: H - 8, textAnchor: "middle" }, x.first.month + "月")
+						? element("text", { key: "x" + i, className: "ust-gh-axis", x: PAD_L + step * (i + 0.5), y: H - 8, textAnchor: "middle" },
+							(x.first.month === 1 ? String(new Date(x.first.key).getFullYear() % 100).padStart(2, "0") + "." : "") + x.first.month + "月")
 						: null)),
 					// 透明命中带：每周 / 累计视图逐列命中（柱与折线共用），事件与图形解耦
 					series.map((x, i) => element("rect", {
@@ -1036,7 +1045,11 @@ window.__ModuleLoader__.load({
 			const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
 			const safePage = Math.min(page, pageCount - 1);
 			const pageRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-			if (!rows.length) return null;
+			if (!rows.length) return element("div", { className: "ust-block" },
+				// 窗口内无会话时不再整块消失：空态占位与三榜「暂无数据」同款处理，
+				// 让读者分得清「没数据」与「没渲染」。
+				element("div", { className: "ust-tblEmpty" }, "当前时间范围没有会话用量"),
+			);
 			const grand = rows.reduce((sum, r) => sum + r.total, 0) || 0;
 			// 相对时间：今天显示时刻，更早显示日期（复用 fmtClock / dateKey）
 			const fmtWhen = (t) => {
@@ -1200,7 +1213,10 @@ window.__ModuleLoader__.load({
 			const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
 			const safePage = Math.min(page, pageCount - 1);
 			const pageRows = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
-			if (!rows.length) return null;
+			if (!rows.length) return element("div", { className: "ust-block" },
+				// 与会话表一致：空窗口给空态占位而不是整块消失，避免「没数据」被读成「没渲染」。
+				element("div", { className: "ust-tblEmpty" }, "当前时间范围没有供应商调用"),
+			);
 			const grand = rows.reduce((sum, r) => sum + r.total, 0) || 0;
 			return element("div", { className: "ust-block" },
 				element("div", { className: "ust-block-head" },
@@ -1304,6 +1320,20 @@ window.__ModuleLoader__.load({
 			// 窄面板里柱子太多会糊成一团：按宽度决定显示几条
 			// 与表格配色的折叠档数保持一致，否则色点与图例会对不上
 			const series = react.useMemo(() => foldModels(modelTotalsIn(days, wnd), MODEL_FOLD, ranks, seriesOrder), [days, wnd, ranks, seriesOrder]);
+			// 切换时间范围后，被隐藏的模型可能不在新图例里，届时无入口恢复。
+			// 故 series 变化时清掉已不在当前序列中的隐藏项（仍在序列里的保持原状）。
+			react.useEffect(() => {
+				setHidden((h) => {
+					const names = new Set(series.map((s) => s.model));
+					const next = {};
+					let dropped = false;
+					for (const k of Object.keys(h)) {
+						if (names.has(k)) next[k] = h[k];
+						else dropped = true;
+					}
+					return dropped ? next : h;
+				});
+			}, [series]);
 			// 把一个 fold 出来的段（可能是「其他 N 个模型」）在当期的 byModel 里还原成用量或费用。
 			// metric === "cost" 时取 cost；某模型无价（cost 非数字）按 0 计，
 			// 这样柱高只反映「有价的那些」，与表格里的「未定价」口径一致（不猜价）。
@@ -1450,12 +1480,19 @@ window.__ModuleLoader__.load({
 			const barW = Math.max(3, Math.min(bandW * (sparse ? 0.42 : 0.62), sparse ? 64 : 34));
 			const y = (v) => baseY - (v / peakTotal) * (baseY - topY);
 
-			// 柱状图 Y 轴：只标峰值一档。基线本就是 0，再标一个「0」会与 X 轴首刻度挤在一起，
-			// 看起来像凭空多出一个 0，故删除。
+			// 柱状图 Y 轴：基线本就是 0，再标一个「0」会与 X 轴首刻度挤在一起，
+			// 看起来像凭空多出一个 0，故不标数值，只画线。
+			// 除峰值顶线外补 3/4 与 1/2 两条水平网格线及左侧刻度，读中段柱高不必心算。
+			const quarterVal = peakTotal * 3 / 4;
+			const midVal = peakTotal / 2;
 			const grid = [
 				element("line", { key: "g0", className: "ust-grid", x1: PAD_L, y1: topY, x2: PAD_L + plotW, y2: topY }),
+				element("line", { key: "gq", className: "ust-grid", x1: PAD_L, y1: y(quarterVal), x2: PAD_L + plotW, y2: y(quarterVal) }),
+				element("line", { key: "gm", className: "ust-grid", x1: PAD_L, y1: y(midVal), x2: PAD_L + plotW, y2: y(midVal) }),
 				element("line", { key: "g1", className: "ust-baseline", x1: PAD_L, y1: baseY, x2: PAD_L + plotW, y2: baseY }),
 				element("text", { key: "t0", className: "ust-axis", x: PAD_L - 7, y: topY + 4, textAnchor: "end" }, fmtVal(peakTotal)),
+				element("text", { key: "tq", className: "ust-axis", x: PAD_L - 7, y: y(quarterVal) + 4, textAnchor: "end" }, fmtVal(quarterVal)),
+				element("text", { key: "tm", className: "ust-axis", x: PAD_L - 7, y: y(midVal) + 4, textAnchor: "end" }, fmtVal(midVal)),
 			];
 
 			// X 轴：逐格出刻度，把全部时间点 / 日期都标出来。
@@ -1575,9 +1612,11 @@ window.__ModuleLoader__.load({
 				});
 				if (cur.length) segs.push(cur);
 				return element("g", { className: "ust-rate" },
-					// 右轴刻度：只画 0 / 50 / 100 三条短刻度，避免与左轴刻度抢注意力
+					// 右轴刻度：只画 0 / 50 / 100 三条短刻度，避免与左轴刻度抢注意力。
+					// ust-rate-axis--hit 再降一档字号并弱化，与左轴（ust-axis 11px）分清主次，
+					// 顶部 100% 不再与左轴峰值标签混为一谈。
 					[0, 0.5, 1].map((r) => element("text", {
-						key: "rl" + r, className: "ust-rate-axis",
+						key: "rl" + r, className: "ust-rate-axis ust-rate-axis--hit",
 						x: W - PAD_R + 6, y: yOf(r) + 3, textAnchor: "start",
 					}, pctRatio(r))),
 					segs.map((sg, si) => [
@@ -1668,6 +1707,8 @@ window.__ModuleLoader__.load({
 							style: { opacity: isOff ? 0.4 : 1 },
 							title: isOff ? "点击显示 " + s.model : "点击隐藏 " + s.model,
 							onClick: () => setHidden((h) => ({ ...h, [s.model]: !h[s.model] })),
+							// 键盘可达：Enter / Space 与点击同效（role=button 的语义要求）
+							onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setHidden((h) => ({ ...h, [s.model]: !h[s.model] })); } },
 							role: "button", tabIndex: 0,
 							"aria-pressed": !isOff,
 						},
@@ -1683,6 +1724,8 @@ window.__ModuleLoader__.load({
 							style: { opacity: showRate ? 1 : 0.4 },
 							title: showRate ? "点击隐藏命中率折线" : "点击显示命中率折线",
 							onClick: () => setShowRate((v) => !v),
+							// 键盘可达：Enter / Space 与点击同效
+							onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setShowRate((v) => !v); } },
 							role: "button", tabIndex: 0,
 							"aria-pressed": showRate,
 						},

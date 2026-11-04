@@ -2,7 +2,9 @@
    1) 每个类目色相对主题底色 >=3:1（数据形状硬门）
    2) 类目色两两 RGB 距离 >=60（一眼可分辨）
    3) 序数色明度单调 + 最深档 >=3:1
-   4) INK_BOOST：彩色下线宽必须 x1.8
+   4) 辅助折线（.ust-rate-line / .ust-line / .ust-gh-line）一律 2px 细线
+      （2026-11-03 修订：原「彩色下线宽 x1.8」针对主数据线；现役三条折线均为辅助线，
+      主数据载体是柱体/格点，2px 圆帽细线降低遮挡，不再套 1.8×=2.7px 硬门）
    5) 颜色不单独承载信息：图例/列表必须带模型名
 */
 const fs = require('fs');
@@ -62,8 +64,11 @@ for (const T of THEMES) {
     chk(ratio(deep, T.bg) >= 3, T.name + ' 序数最深档 ' + deep + ' 对比 ' + ratio(deep, T.bg).toFixed(2) + ':1 >=3');
   }
 }
-const hair = /ust-hair[^}]*stroke-width:\s*([\d.]+)/.exec(css);
-chk(!!hair && parseFloat(hair[1]) >= 2.7, 'INK_BOOST 折线 >=2.7px（x1.8）' + (hair ? hair[1] + 'px' : '缺失'));
+// 规则 4：三条辅助折线一律 2px（ust-hair 类已在 689bf0b 移除，正则更新到现役类名）
+for (const cls of ['ust-rate-line', 'ust-line', 'ust-gh-line']) {
+  const m = new RegExp('\\.' + cls + '[^}]*stroke-width:\\s*([\\d.]+)').exec(css);
+  chk(!!m && Math.abs(parseFloat(m[1]) - 2) < 0.01, '辅助折线 .' + cls + ' = 2px' + (m ? '（实际 ' + m[1] + 'px）' : '（缺失）'));
+}
 const tick = /ust-tick[^}]*stroke-width:\s*([\d.]+)/.exec(css);
 chk(!!tick && parseFloat(tick[1]) >= 3.6, 'INK_BOOST 刻度 >=3.6px（x1.8）' + (tick ? tick[1] + 'px' : '缺失'));
 chk(/ust-model-name/.test(body) && /ust-legend-item/.test(body), '颜色不单独承载信息：图例与模型列表均带模型名');

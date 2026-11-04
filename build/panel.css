@@ -241,6 +241,9 @@ body[data-ds-dark-theme] .ust-tab.active { background: var(--ink); color: #19191
 .ust-rate-line { fill: none; stroke: var(--rate); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: .9; }
 .ust-rate-dot { fill: var(--rate); opacity: .9; }
 .ust-rate-axis { font-size: 9px; fill: var(--faint); font-variant-numeric: tabular-nums; }
+/* 命中率右轴（ust-rate-axis--hit）：比左轴（ust-axis 11px）小一档字号且用弱化墨色，
+   与左轴刻度分清主次——顶部 100% 不再与左轴峰值标签混淆 */
+.ust-rate-axis--hit { font-size: 8px; fill: var(--faint); }
 /* 命中率图例条目：与模型图例同排，但用「线」而非「点」作标识——
    线形对应图表里的线，读者一眼能对上 */
 .ust-legend-item--rate { cursor: default; }
@@ -660,6 +663,8 @@ body[data-ds-dark-theme] .ust-top-rank.is-five {
 .ust-top-empty { font-size: 12px; color: var(--faint); padding: 6px 0; }
 
 /* ── 会话统计 / 供应商统计（新表格） ── */
+/* 会话 / 供应商表窗口内无数据的空态占位：与三榜「暂无数据」同一套弱化墨色 */
+.ust-tblEmpty { padding: 24px 0; text-align: center; font-size: 12px; color: var(--faint, #86857F); }
 .ust-tblWrap { overflow-x: auto; }
 .ust-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ust-tbl th, .ust-tbl td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--rule, #C4C3BC); white-space: nowrap; }
