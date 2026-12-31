@@ -6,7 +6,7 @@
 
 **覆盖：全历史会话扫描 × 用量柱状图 × 模型刻度环 × 活跃热力图（三视图） × 会话与供应商统计 × 活动洞察 × 插件/MCP/Skill 榜 × 对话区「用量」按会话透视 × 深浅双主题**
 
-[![Version](https://img.shields.io/badge/Version-v0.2.9-1D5FD0?style=for-the-badge)](package.json)
+[![Version](https://img.shields.io/badge/Version-v0.3.0-1D5FD0?style=for-the-badge)](package.json)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0E7C86?style=for-the-badge)](#安装)
 [![图表](https://img.shields.io/badge/图表-手写SVG-F59E0B?style=for-the-badge)](#设计与实现)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](#许可与致谢)
@@ -111,7 +111,7 @@ GET /api/usage-stats（过宿主信任栅栏：Host/Origin + cookie）
 | **服务端** | 复用宿主 `sessionPersistence` 聚合；内存 + 磁盘双层缓存，SWR 过期后台刷新 |
 | **会话级图** | 复用主面板的 `Trend` / `Donut` / `TopBoards` 组件，仅以「当前会话」的合成数据喂入——同一套绘制与配色，零重复实现 |
 | **坐标反算** | 命中索引统一由 `idxAt` 反算：`clientX` 先按 `viewBox 宽 / CSS 宽` 折算回属性坐标（应对 `.ust-plot svg{width:100%}` 的缩放），再减去左内边距；**不叠加 scrollLeft**（`getBoundingClientRect` 已含滚动位移），避免横向滚动后索引整体偏移 |
-| **安全** | `/api/usage-stats` 自行通过宿主 `connection.requestRejection` 信任栅栏鉴权；只读，永不写回会话日志 |
+| **安全** | `/api/usage-stats` 通过 host-webserver 的 route auth（`auth: "required"`，webserver/authorize）执行宿主信任栅栏鉴权；只读，永不写回会话日志 |
 
 ## 💬 会话「用量」tab
 
@@ -161,7 +161,7 @@ node tests/run-acceptance.mjs --static   # 仅静态断言
 
 ## 🤝 兼容性
 
-- 针对 DSH `0.2.0-rc.2` 开发与验证。
+- 针对 DSH `0.4.0-rc.2` 开发与验证。
 - 依赖 DSH 宿主提供的 `sessionPersistence`、`webServer`、`connection` 服务，以及客户端运行时 `@deepseek-ai/dsh-client-ui-slots`。
 - Node.js `>= 20`；web / desktop profile 通用。
 

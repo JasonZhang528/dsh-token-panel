@@ -6,7 +6,7 @@
 
 **Covers: full-history session scan × usage trend × model dial × activity heatmap × session & provider breakdown × per-session "Usage" tab × light/dark themes**
 
-[![Version](https://img.shields.io/badge/Version-v0.2.9-1D5FD0?style=for-the-badge)](package.json)
+[![Version](https://img.shields.io/badge/Version-v0.3.0-1D5FD0?style=for-the-badge)](package.json)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-0E7C86?style=for-the-badge)](#installation)
 [![Charts](https://img.shields.io/badge/Charts-Hand--written%20SVG-F59E0B?style=for-the-badge)](#design--implementation)
 [![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](#license--credits)
@@ -111,7 +111,7 @@ Client: hand-written SVG rendered 1:1 at the measured container width
 | **Server** | Reuses the host `sessionPersistence` for aggregation; two-tier cache with stale-while-revalidate |
 | **Session charts** | Reuses the main panel's `Trend` / `Donut` / `TopBoards` components, fed with synthetic data for the current session only — one drawing and colour system, no duplicated implementation |
 | **Coordinate mapping** | Hit indices are derived by `idxAt`: `clientX` is first scaled back from `viewBox width / CSS width` (because `.ust-plot svg{width:100%}` stretches the SVG), then the left inset is subtracted; **`scrollLeft` is never added on top** since `getBoundingClientRect` already reflects scrolling — doing so offsets every index once the chart scrolls |
-| **Security** | `/api/usage-stats` passes the host `connection.requestRejection` trust fence; read-only, never writes back to session logs |
+| **Security** | `/api/usage-stats` uses host-webserver route auth (`auth: "required"`, webserver/authorize) for the host trust fence; read-only, never writes back to session logs |
 
 ## 💬 Session "Usage" tab
 
@@ -161,7 +161,7 @@ The browser phase boots `dsh web` on a random port, drives real Chrome to assert
 
 ## 🤝 Compatibility
 
-- Built and verified against DSH `0.2.0-rc.2`.
+- Built and verified against DSH `0.4.0-rc.2`.
 - Requires the host `sessionPersistence`, `webServer` and `connection` services, plus the `@deepseek-ai/dsh-client-ui-slots` client runtime.
 - Node.js `>= 20`; works with both the web and desktop profiles.
 

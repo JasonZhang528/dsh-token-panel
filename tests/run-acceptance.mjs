@@ -690,7 +690,7 @@ ok("徽标样式已定义", c.includes(".ust-provLogo") && c.includes(".ust-prov
 ok("每周 tip 结构化", c.includes("function HeatTrend({ cells, metric, view, tipRow, tipHead") && c.includes("const weekTip = (x) => ["));
 ok("累计视图带命中带", c.includes("className: \"ust-hitband\"") && c.includes("series.map((x, i) => element(\"rect\", {"));
 ok("注册 /api/usage-stats 路由", h.includes('path: "/api/usage-stats"'));
-ok("自行通过信任栅栏", h.includes("requestRejection"));
+ok("由 host-webserver 的 route auth 执行信任栅栏", h.includes('auth: "required"'));
 ok("inject 含 webServer", h.includes('"webServer"'));
 ok("不写回会话日志（只读）", !/writeFile[^\n]*sessions/i.test(h));
 
